@@ -38,8 +38,8 @@ impl Value {
         match self {
             Value::Null => false,
             Value::Int(i) => *i != 0,
-            Value::Array(values) => values.is_empty(),
-            Value::Str(str) => str.is_empty(),
+            Value::Array(values) => !values.is_empty(),
+            Value::Str(str) => !str.is_empty(),
             Value::Quote(instructions) => true,
         }
     }
@@ -51,7 +51,7 @@ impl Display for Value {
             Value::Null => write!(f, "!"),
             Value::Int(i) => write!(f, "{i}"),
             Value::Array(arr) => write!(f, "{{{}}}", arr.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")),
-            Value::Str(contents) => write!(f, "\"{contents}\""),
+            Value::Str(contents) => write!(f, "\"{}\"", contents.escape_debug()),
             Value::Quote(_) => write!(f, "'(...)"),
         }
     }
@@ -103,10 +103,10 @@ impl Interpreter {
             I::Sub => self.bin_op(|x, y| x-y),
             I::Mul => self.bin_op(|x, y| x*y),
             I::Div => self.bin_op(|x, y| x/y),
-            I::Pow => self.bin_op(|x, y| x^y),
+            I::Pow => self.bin_op(|x, y| x.pow(y as u32)),
             I::Iota => {
                 let n = self.pop().int();
-                let arr = (1..n).into_iter().map(Value::Int).collect();
+                let arr = (0..n).into_iter().map(Value::Int).collect();
                 self.push(Value::Array(arr));
             },
             I::Split => {

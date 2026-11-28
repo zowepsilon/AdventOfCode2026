@@ -85,6 +85,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                 let (op, arg) = (blocks.next().unwrap(), blocks.next().unwrap());
                 out.extend(arg);
                 out.extend(op);
+                return;
             }
 
             let Some(first_arg) = blocks.next()
@@ -109,7 +110,13 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                 "→" => {
                     let Some(Token::Ident(var)) = tokens.next()
                         else { panic!("syntax error: an identifier must be present after →") };
-                    out.push(I::Set(var.into()));
+
+                    if matches!(identifier(var.clone()), I::Get(_)) && !["'", "%", "→", "?"].contains(&&*var) {
+                        out.push(I::Set(var.into()));
+                    } else {
+                        panic!("invalid name `{var}` for assignment");
+                    }
+                    
                 },
                 "?" => {
                     let mut then_block = vec![];

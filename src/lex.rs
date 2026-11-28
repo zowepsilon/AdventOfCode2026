@@ -40,7 +40,7 @@ pub fn lex(program: &str) -> Vec<Token> {
 
     while let Some(c) = chars.peek() {
         match *c {
-        | " " | "\n" | "\t" => { chars.next(); },
+        | " " | "\n" | "\t" | "\r\n" => { chars.next(); },
         | "(" => { chars.next(); tokens.push(LParen); },
         | ")" => { chars.next(); tokens.push(RParen); },
         | "[" => { chars.next(); tokens.push(LBrack); },
@@ -50,7 +50,8 @@ pub fn lex(program: &str) -> Vec<Token> {
         | "\"" => {
             chars.next();
             let mut contents = String::new();
-            while let Some(c) = chars.next() {
+            loop {
+                let Some(c) = chars.next() else { panic!("unterminated string literal") };
                 match c {
                 | "\"" => break,
                 | "\\" => {
