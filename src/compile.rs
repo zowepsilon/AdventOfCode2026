@@ -17,6 +17,8 @@ pub enum Instruction {
     Mul,
     Div,
     Pow,
+    Mod,
+    Equal,
     Split,
     Index,
     Map,
@@ -36,6 +38,8 @@ fn identifier(id: String) -> Instruction {
         "-" => I::Sub,
         "*" => I::Mul,
         "÷" => I::Div,
+        "%" => I::Mod,
+        "=" => I::Equal,
         "^" => I::Pow,
         "🗣️" => I::Println,
         "👀" => I::GetStdin,
@@ -46,7 +50,7 @@ fn identifier(id: String) -> Instruction {
         "ι" => I::Iota,
         "🕳️" => I::Drop,
         "💏" => I::Dup,
-        "🔄" => I::Swap,
+        "↔️" => I::Swap,
         _ => I::Get(id.into())
     }
 }
@@ -81,7 +85,8 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
             }
 
             let mut blocks = blocks.into_iter();
-            if blocks.len() == 2 {
+            let len = blocks.len();
+            if len == 2 {
                 let (op, arg) = (blocks.next().unwrap(), blocks.next().unwrap());
                 out.extend(arg);
                 out.extend(op);
@@ -94,7 +99,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
             
             while let Some(op) = blocks.next() {
                 let Some(arg) = blocks.next()
-                    else { panic!("syntax error: [] block has an even number of instructions") };
+                    else { panic!("syntax error: [] block has an even ({len}) number of instructions (last op: {op:?})") };
 
                 out.extend(arg);
                 out.extend(op);
@@ -111,7 +116,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                     let Some(Token::Ident(var)) = tokens.next()
                         else { panic!("syntax error: an identifier must be present after →") };
 
-                    if matches!(identifier(var.clone()), I::Get(_)) && !["'", "%", "→", "?"].contains(&&*var) {
+                    if matches!(identifier(var.clone()), I::Get(_)) && !["'", "🔄", "→", "?"].contains(&&*var) {
                         out.push(I::Set(var.into()));
                     } else {
                         panic!("invalid name `{var}` for assignment");
@@ -132,7 +137,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                         _ => out.push(I::If(then_block.into(), None)),
                     }
                 },
-                "%" => {
+                "🔄" => {
                     let mut block = vec![];
                     expression(tokens, &mut block);
                     out.push(I::Loop(block.into()));

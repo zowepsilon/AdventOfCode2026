@@ -14,6 +14,19 @@ enum Value {
     Quote(Rc<[Instruction]>),
 }
 
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Int(l0), Self::Int(r0)) => l0 == r0,
+            (Self::Array(l0), Self::Array(r0)) => l0 == r0,
+            (Self::Str(l0), Self::Str(r0)) => l0 == r0,
+            (Self::Quote(_), Self::Quote(_)) => panic!("cannot compare quotes"), // OCaml reference
+            (Self::Null, Self::Null) => true,
+            _ => false,
+        }
+    }
+}
+
 macro_rules! extract_typed {
     ($fn_name:ident -> $ret:ty, $name:literal, $pat:pat => $e:expr) => {
         fn $fn_name(self) -> $ret {
@@ -51,7 +64,7 @@ impl Display for Value {
             Value::Null => write!(f, "!"),
             Value::Int(i) => write!(f, "{i}"),
             Value::Array(arr) => write!(f, "{{{}}}", arr.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")),
-            Value::Str(contents) => write!(f, "\"{}\"", contents.escape_debug()),
+            Value::Str(contents) => write!(f, "{}", contents),
             Value::Quote(_) => write!(f, "'(...)"),
         }
     }
@@ -65,8 +78,8 @@ struct Interpreter {
 
 impl Interpreter {
     fn run(&mut self, instr: &Instruction) {
-        // eprintln!("{:?}", instr);
-        // eprintln!("{:?}", self.stack);
+        //eprintln!("{:?}", instr);
+        //eprintln!("{:?}", self.stack);
         use Instruction as I;
         match instr {
             I::Get(var) => {
@@ -111,7 +124,14 @@ impl Interpreter {
             I::Sub => self.bin_op(|x, y| x-y),
             I::Mul => self.bin_op(|x, y| x*y),
             I::Div => self.bin_op(|x, y| x/y),
+            I::Mod => self.bin_op(|x, y| x%y),
             I::Pow => self.bin_op(|x, y| x.pow(y as u32)),
+            I::Equal => {
+                let y = self.pop();
+                let x = self.pop();
+                self.push(Value::Int((x==y) as i64))
+
+            }
             I::Iota => {
                 let n = self.pop().int();
                 let arr = (0..n).into_iter().map(Value::Int).collect();
