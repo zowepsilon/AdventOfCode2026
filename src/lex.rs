@@ -47,6 +47,10 @@ pub fn lex(program: &str) -> Vec<Token> {
         | "]" => { chars.next(); tokens.push(RBrack); },
         | "{" => { chars.next(); tokens.push(LBrace); },
         | "}" => { chars.next(); tokens.push(RBrace); },
+        | "⊦" => loop {match chars.next() {
+            Some("\n") => break,
+            _ => ()
+        }},
         | "\"" => {
             chars.next();
             let mut contents = String::new();
