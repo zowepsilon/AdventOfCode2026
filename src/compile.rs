@@ -9,25 +9,13 @@ pub enum Instruction {
     ConstInt(i64),
     ConstStr(smol_str::SmolStr),
     Quote(Rc<[Instruction]>),
-    ConstEmptyList,
-    GetStdin,
-    Println,
-    Add,
-    Sub,
-    Mul,
-    Div,
-    Pow,
-    Mod,
-    Equal,
-    Split,
-    Index,
-    Map,
-    Iota,
-    Drop,
-    Dup,
-    Swap,
+    ConstEmptyList, GetStdin, Print, Add,
+    Sub, Mul, Div, Pow, Mod, Equal, Split,
+    Index, Push, Pop, Map, Fold, Iota, Drop,
+    Dup, Swap, RunQuote,
     If(Rc<[Instruction]>, Option<Rc<[Instruction]>>),
-    Loop(Rc<[Instruction]>),
+    Loop(Rc<[Instruction]>, Rc<[Instruction]>),
+    Fn(smol_str::SmolStr, Rc<[Instruction]>),
 }
 
 fn identifier(id: String) -> Instruction {
@@ -41,16 +29,20 @@ fn identifier(id: String) -> Instruction {
         "%" => I::Mod,
         "=" => I::Equal,
         "^" => I::Pow,
-        "🗣️" => I::Println,
+        "💬" => I::Print,
         "👀" => I::GetStdin,
         "∅" => I::ConstEmptyList,
         "🔪" => I::Split,
         "@" => I::Index,
+        "," => I::Push,
+        ";" => I::Pop,
         "|" => I::Map,
+        "/" => I::Fold,
         "ι" => I::Iota,
         "🕳️" => I::Drop,
-        "💏" => I::Dup,
+        "~" => I::Dup,
         "↔️" => I::Swap,
+        "$" => I::RunQuote,
         _ => I::Get(id.into())
     }
 }
@@ -107,7 +99,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
         },
         Some(Ident(id)) =>
             match &*id {
-                "'" => {
+                "`" => {
                     let mut quoted = vec![];
                     expression(tokens, &mut quoted);
                     out.push(Quote(quoted.into()));
@@ -116,7 +108,7 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                     let Some(Token::Ident(var)) = tokens.next()
                         else { panic!("syntax error: an identifier must be present after →") };
 
-                    if matches!(identifier(var.clone()), I::Get(_)) && !["'", "🔄", "→", "?"].contains(&&*var) {
+                    if matches!(identifier(var.clone()), I::Get(_)) && !["`", "🔄", "→", "?"].contains(&&*var) {
                         out.push(I::Set(var.into()));
                     } else {
                         panic!("invalid name `{var}` for assignment");
@@ -124,23 +116,56 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                     
                 },
                 "?" => {
-                    let mut then_block = vec![];
-                    expression(tokens, &mut then_block);
-                    match tokens.peek() {
-                        Some(Token::Ident(c)) if *c == ":" => {
-                            tokens.next();
-                            let mut else_block = vec![];
-                            expression(tokens, &mut else_block);
+                    fn parse_if(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Vec<Instruction>) {
+                        let mut then_block = vec![];
+                        expression(tokens, &mut then_block);
 
-                            out.push(I::If(then_block.into(), Some(else_block.into())));
-                        },
-                        _ => out.push(I::If(then_block.into(), None)),
+                        match tokens.peek() {
+                            Some(Ident(c)) if *c == ":" => {
+                                tokens.next();
+                                let mut else_block = vec![];
+                                expression(tokens, &mut else_block);
+
+                                match tokens.peek() {
+                                    Some(Ident(c)) if *c == "?" => {
+                                        tokens.next();
+                                        parse_if(tokens, &mut else_block);
+                                    },
+                                    _ => (),
+                                }
+
+                                out.push(I::If(then_block.into(), Some(else_block.into())));
+                            },
+                            _ => out.push(I::If(then_block.into(), None)),
+                        }
                     }
+
+                    parse_if(tokens, out);
                 },
-                "🔄" => {
-                    let mut block = vec![];
-                    expression(tokens, &mut block);
-                    out.push(I::Loop(block.into()));
+                "#" => {
+                    let mut cond = vec![];
+                    expression(tokens, &mut cond);
+
+                    let mut body = vec![];
+                    expression(tokens, &mut body);
+
+                    out.push(I::Loop(cond.into(), body.into()));
+                },
+                "λ" => {
+                    let Some(Ident(id)) = tokens.next()
+                        else { panic!("expected identifier after λ") };
+                    let I::Get(id) = identifier(id)
+                        else { panic!("expected identifier after λ") };
+                    
+                    match tokens.next() {
+                        Some(Ident(arrow)) if arrow == ":" => (),
+                        _ => panic!("expected : in λ")
+                    }
+
+                    let mut body = vec![];
+                    expression(tokens, &mut body);
+
+                    out.push(I::Fn(id, body.into()));
                 }
                 _ => out.push(identifier(id)),
             } 
