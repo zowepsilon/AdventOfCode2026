@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Display, rc::Rc};
+use std::{collections::{HashMap, hash_map::Entry}, fmt::Display, rc::Rc};
 
 use crate::compile::Instruction;
 
@@ -70,9 +70,17 @@ impl Interpreter {
         use Instruction as I;
         match instr {
             I::Get(var) => {
-                let val = self.variables
-                        .get(var)
-                        .unwrap_or_else(|| panic!("unknown variable {var}")).clone();
+                let val =
+                    match self.variables.entry(var.clone()) {
+                        Entry::Vacant(_) => panic!("unknown variable {var}"),
+                        Entry::Occupied(entry) => {
+                            match entry.get() {
+                                Value::Array(_) => entry.remove(),
+                                v => v.clone()
+                            }
+                        },
+                    };
+                
                 self.stack.push(val);
             },
             I::Set(var) => {
