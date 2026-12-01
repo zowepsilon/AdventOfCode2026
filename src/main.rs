@@ -16,7 +16,8 @@ fn resolve_includes(mut source_path: PathBuf) -> String {
     for line in source.lines() {
         if line.starts_with("#include ") {
             let include = PathBuf::from(&line[9..]);
-            let include = dir.join(include);
+            let Ok(include) = std::fs::canonicalize(dir.join(&include))
+                else { panic!("no such file or directory: {}", include.display()) };
 
             included_source.push_str(&resolve_includes(include));
         } else {

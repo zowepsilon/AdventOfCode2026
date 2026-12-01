@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, hash_map::Entry}, fmt::Display, rc::Rc};
+use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, fmt::Display, io::{self, Read}, rc::Rc};
 
 use crate::compile::Instruction;
 
@@ -6,7 +6,7 @@ use crate::compile::Instruction;
 pub enum Value {
     Null,
     Int(i64),
-    Array(Vec<Value>),
+    Array(Rc<RefCell<Vec<Value>>>),
     Str(smol_str::SmolStr),
     Quote(Rc<[Instruction]>),
 }
@@ -40,15 +40,19 @@ macro_rules! extract_typed {
 impl Value {
     extract_typed!(null -> (), "null", Null => ());
     extract_typed!(int -> i64, "an int", Int(i) => i);
-    extract_typed!(array -> Vec<Value>, "an array", Array(a) => a);
+    extract_typed!(array -> Rc<RefCell<Vec<Value>>>, "an array", Array(a) => a);
     extract_typed!(str -> smol_str::SmolStr, "a string", Str(s) => s);
     extract_typed!(quote -> Rc<[Instruction]>, "a quote", Quote(q) => q);
+
+    fn new_array(arr: Vec<Value>) -> Self {
+        Value::Array(Rc::new(RefCell::new(arr)))
+    }
 
     fn boolish(&self) -> bool {
         match self {
             Value::Null => false,
             Value::Int(i) => *i != 0,
-            Value::Array(values) => !values.is_empty(),
+            Value::Array(values) => !values.borrow().is_empty(),
             Value::Str(str) => !str.is_empty(),
             Value::Quote(instructions) => true,
         }
@@ -60,7 +64,7 @@ impl Display for Value {
         match self {
             Value::Null => write!(f, "!"),
             Value::Int(i) => write!(f, "{i}"),
-            Value::Array(arr) => write!(f, "{{{}}}", arr.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")),
+            Value::Array(arr) => write!(f, "{{{}}}", arr.borrow().iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")),
             Value::Str(contents) => write!(f, "{}", contents),
             Value::Quote(_) => write!(f, "'(...)"),
         }
@@ -123,7 +127,7 @@ impl Interpreter {
             I::ConstInt(i) => self.push(Value::Int(*i)),
             I::ConstStr(str) => self.push(Value::Str(str.clone())),
             I::Quote(instructions) => self.push(Value::Quote(instructions.clone())),
-            I::ConstEmptyList => self.push(Value::Array(vec![])),
+            I::ConstEmptyList => self.push(Value::Array(Rc::new(RefCell::new(vec![])))),
             I::Drop => {self.pop();},
             I::Dup => {
                 let val = self.pop();
@@ -137,7 +141,20 @@ impl Interpreter {
                 self.push(val2);
                 self.push(val1);
             }
-            I::GetStdin => todo!(),
+            I::Input => {
+                let mut input = String::new();
+                io::stdin().read_line(&mut input).expect("failed to read stdin");
+                let input = input.trim_end_matches('\n');
+
+                self.push(Value::Str(input.into()))
+            },
+            I::GetStdin => {
+                let mut input = String::new();
+                io::stdin().read_to_string(&mut input).expect("failed to read stdin");
+                
+                self.push(Value::Str(input.into()))
+                
+            }
             I::Print => print!("{}", self.pop()),
             I::Add => self.bin_op(|x, y| x+y),
             I::Sub => self.bin_op(|x, y| x-y),
@@ -145,6 +162,10 @@ impl Interpreter {
             I::Div => self.bin_op(|x, y| x/y),
             I::Mod => self.bin_op(|x, y| x%y),
             I::Pow => self.bin_op(|x, y| x.pow(y as u32)),
+            I::Le => self.bin_op(|x, y| (x <= y) as i64),
+            I::Lt => self.bin_op(|x, y| (x < y) as i64),
+            I::Ge => self.bin_op(|x, y| (x >= y) as i64),
+            I::Gt => self.bin_op(|x, y| (x > y) as i64),
             I::Equal => {
                 let y = self.pop();
                 let x = self.pop();
@@ -154,7 +175,7 @@ impl Interpreter {
             I::Iota => {
                 let n = self.pop().int();
                 let arr = (0..n).into_iter().map(Value::Int).collect();
-                self.push(Value::Array(arr));
+                self.push(Value::new_array(arr));
             },
             I::Split => {
                 let sep = self.pop();
@@ -165,25 +186,38 @@ impl Interpreter {
                         Value::Null => str.chars().map(Into::into).map(Value::Str).collect(),
                         _ => str.split(&*sep.str()).map(Into::into).map(Value::Str).collect()
                     };
-                self.push(Value::Array(split))
+                self.push(Value::new_array(split))
             },
             I::Index => {
                 let index = self.pop().int();
                 let arr = self.pop().array();
-                let val = arr[index as usize].clone();
+                let val = arr.borrow()[index as usize].clone();
                 self.push(Value::Array(arr));
                 self.push(val);
             },
+            I::IndexSet => {
+                let val = self.pop();
+                let index = self.pop().int();
+                let arr = self.pop().array();
+
+                let mut arr_handle = arr.borrow_mut();
+                let Some(place) = arr_handle.get_mut(index as usize)
+                    else { panic!("invalid index {index} for {}", Value::Array(arr.clone())) };
+                *place = val;
+                drop(arr_handle);
+
+                self.push(Value::Array(arr));
+            },
             I::Push => {
                 let elmt = self.pop();
-                let mut arr = self.pop().array();
+                let arr = self.pop().array();
 
-                arr.push(elmt);
+                arr.borrow_mut().push(elmt);
                 self.push(Value::Array(arr));
             },
             I::Pop => {
-                let mut arr = self.pop().array();
-                let Some(elmt) = arr.pop()
+                let arr = self.pop().array();
+                let Some(elmt) = arr.borrow_mut().pop()
                     else { panic!("tried to pop an empty array") };
 
                 self.push(Value::Array(arr));
@@ -194,25 +228,39 @@ impl Interpreter {
                 for instr in &*quote {
                     self.run(instr);
                 }
+            },
+            I::ToInt => {
+                let x = self.pop().str();
+                let Ok(x) = x.parse()
+                    else { panic!("could not convert {x} to an int") };
+
+                self.push(Value::Int(x));
+            },
+            I::ToString => {
+                let x = self.pop();
+                self.push(Value::Str(smol_str::format_smolstr!("{x}")));
+            },
+            I::Debug => {
+                eprintln!("{:?}", self.stack);
             }
             I::Map => {
                 let fun = self.pop().quote();
                 let arr = self.pop().array();
-                let arr = arr.into_iter().map(|x| {
-                    self.push(x);
+                let arr = arr.borrow().iter().map(|x| {
+                    self.push(x.clone());
                     for instr in fun.iter() {
                         self.run(instr);
                     }
                     self.pop()
                 }).collect();
                 
-                self.push(Value::Array(arr));
+                self.push(Value::new_array(arr));
             },
             I::Fold => {
                 let fun = self.pop().quote();
                 let arr = self.pop().array();
-                for x in arr {
-                    self.push(x);
+                for x in &*arr.borrow() {
+                    self.push(x.clone());
                     for instr in fun.iter() {
                         self.run(instr);
                     }

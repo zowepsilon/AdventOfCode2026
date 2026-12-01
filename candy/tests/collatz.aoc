@@ -1,4 +1,4 @@
-#include common.aoc
+#include ../common.aoc
 
 λ collatz: ([[~ % 2] = 0] ? [÷ 2] : [[* 3] + 1])
 
