@@ -64,7 +64,12 @@ impl Display for Value {
         match self {
             Value::Null => write!(f, "!"),
             Value::Int(i) => write!(f, "{i}"),
-            Value::Array(arr) => write!(f, "{{{}}}", arr.borrow().iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")),
+            Value::Array(arr) =>
+                if arr.borrow().len() >= 10 {
+                    write!(f, "{{{}, ...}}", arr.borrow().iter().take(6).map(ToString::to_string).collect::<Vec<_>>().join(" "))
+                } else {
+                    write!(f, "{{{}}}", arr.borrow().iter().map(ToString::to_string).collect::<Vec<_>>().join(" "))
+                },
             Value::Str(contents) => write!(f, "{}", contents),
             Value::Quote(_) => write!(f, "'(...)"),
         }
@@ -108,11 +113,7 @@ impl Interpreter {
                             None => panic!("unknown variable or function `{var}`")
                         },
                     Entry::Occupied(entry) => {
-                        let val = 
-                            match entry.get() {
-                                Value::Array(_) => entry.remove(),
-                                v => v.clone()
-                            };
+                        let val = entry.get().clone();
                         self.push(val);
 
                     },
@@ -122,6 +123,11 @@ impl Interpreter {
             I::Set(var) => {
                 let val = self.pop();
                 self.variables.insert(var.clone(), val);
+            },
+            I::Replace(var) => {
+                let val = self.pop();
+                let old = self.variables.insert(var.clone(), val.clone());
+                self.push(old.unwrap_or(val));
             },
             I::Null => self.push(Value::Null),
             I::ConstInt(i) => self.push(Value::Int(*i)),
@@ -192,7 +198,6 @@ impl Interpreter {
                 let index = self.pop().int();
                 let arr = self.pop().array();
                 let val = arr.borrow()[index as usize].clone();
-                self.push(Value::Array(arr));
                 self.push(val);
             },
             I::IndexSet => {
@@ -204,9 +209,6 @@ impl Interpreter {
                 let Some(place) = arr_handle.get_mut(index as usize)
                     else { panic!("invalid index {index} for {}", Value::Array(arr.clone())) };
                 *place = val;
-                drop(arr_handle);
-
-                self.push(Value::Array(arr));
             },
             I::Push => {
                 let elmt = self.pop();
@@ -241,7 +243,7 @@ impl Interpreter {
                 self.push(Value::Str(smol_str::format_smolstr!("{x}")));
             },
             I::Debug => {
-                eprintln!("{:?}", self.stack);
+                eprintln!("[{}]", self.stack.iter().map(|x| format!("{x}")).collect::<Vec<_>>().join(", "));
             }
             I::Map => {
                 let fun = self.pop().quote();

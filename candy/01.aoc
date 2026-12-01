@@ -1,80 +1,24 @@
 #include ./common.aoc
 
-1000 ι `(∅ ↔️ , 0 ,)| → counts
+1000ι `(∅↔️,0,)| → counts
+👀 "\n"🔪 `(📊 counts ↔️ @ ~(1)@ [+ 1] 1 ↔️ §)/
 
-⊦ counts [🗣️ ~] →counts
-
-👀 "\n"🔪 `(
-    📊 → val
-    [counts @ val] →entry →counts
-    [entry @ 1] [+ 1] [↔️ 1] § →entry
-    counts val entry § →counts
-)/
-
-0 → max1
-0 → max2
-0 → max3
-0 → maxval1
-0 → maxval2
-0 → maxval3
-
-1000 → min1
-1000 → min2
-1000 → min3
-10000 → minval1
-10000 → minval2
-10000 → minval3
-
-⊦ counts [🗣️ ~] →counts
+[0∙0000] ⇒ max1 ⇒ max2 → max3
+[0∙1000] ⇒ min1 ⇒ min2 → min3
 
 counts `(
-    [@ 0] →idx
-    [@ 1] →val 🕳️
-    ⊦ val " => " idx 💬💬🗣️
+  ~~[@1]→val
 
-    [val ≥ maxval1] ? (
-        max2 → max3
-        maxval2 → maxval3
-        
-        max1 → max2
-        maxval1 → maxval2
+    [val ≥ [max1 @1]] ? (⇒ max1 ⇒ max2 → max3)
+  : [val ≥ [max2 @1]] ? (⇒ max2 → max3)
+  : [val ≥ [max3 @1]] ? (→ max3)
+  : 🕳️
 
-        idx → max1
-        val → maxval1
-
-    ) : [val ≥ maxval2] ? (
-        max2 → max3
-        maxval2 → maxval3
-
-        idx → max2
-        val → maxval2
-    ) : [val ≥ maxval3] ? (
-        idx → max3
-        val → maxval3
-    )
-
-    [val = 0] ? () :
-    [val ≤ minval1] ? (
-        min2 → min3
-        minval2 → minval3
-        
-        min1 → min2
-        minval1 → minval2
-
-        idx → min1
-        val → minval1
-
-    ) : [val ≤ minval2] ? (
-        min2 → min3
-        minval2 → minval3
-
-        idx → min2
-        val → minval2
-    ) : [val ≤ minval3] ? (
-        idx → min3
-        val → minval3
-    )
+    [val = 0] ? 🕳️
+  : [val ≤ [min1 @1]] ? (⇒ min1 ⇒ min2 → min3)
+  : [val ≤ [min2 @1]] ? (⇒ min2 → min3)
+  : [val ≤ [min3 @1]] ? (→ min3)
 )/
 
-[💬 "max: "] [max1 * max2 * max3] 🗣️
-[💬 "min: "] [min1 * min2 * min3] 🗣️
+[💬 "Min: "] [[min1 @0] * [min2 @0] * [min3 @0]] 🗣️
+[💬 "Max: "] [[max1 @0] * [max2 @0] * [max3 @0]] 🗣️

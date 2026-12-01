@@ -5,6 +5,7 @@ use crate::{compile::Instruction::Quote, lex::Token};
 pub enum Instruction {
     Get(smol_str::SmolStr),
     Set(smol_str::SmolStr),
+    Replace(smol_str::SmolStr),
     Null,
     ConstInt(i64),
     ConstStr(smol_str::SmolStr),
@@ -123,7 +124,16 @@ pub fn expression(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Ve
                     } else {
                         panic!("invalid name `{var}` for assignment");
                     }
-                    
+                },
+                "⇒" => {
+                    let Some(Token::Ident(var)) = tokens.next()
+                        else { panic!("syntax error: an identifier must be present after →") };
+
+                    if matches!(identifier(var.clone()), I::Get(_)) && !["`", "🔄", "→", "?"].contains(&&*var) {
+                        out.push(I::Replace(var.into()));
+                    } else {
+                        panic!("invalid name `{var}` for assignment");
+                    }
                 },
                 "?" => {
                     fn parse_if(tokens: &mut Peekable<impl Iterator<Item=Token>>, out: &mut Vec<Instruction>) {
