@@ -1,0 +1,58 @@
+#include common.aoc
+
+λ encode: (
+    [~ = "r"] ? (🕳️ 0) :
+    [~ = "o"] ? (🕳️ 1) :
+    [~ = "y"] ? (🕳️ 2) :
+    [~ = "g"] ? (🕳️ 3) :
+    [~ = "b"] ? (🕳️ 4) :
+    [~ = "v"] ? (🕳️ 5) :
+    ("unreachable" 🗣️)
+)
+
+
+👀 !🔪
+
+[∅,0,0,0,0,0,0] → counts
+
+`(
+    encode ~ 
+    counts ↔️ @ 1 + → val
+    
+    counts ↔️ val §
+)/
+
+6 → len
+0 → i
+
+#[i ≠ 6](
+    ⊦ counts 🗣️
+
+    1 → continue
+    [i - 1 + 6 % 6] → new
+    5 → offset 
+    
+    #[continue] (
+        [new = i] ? (0 → continue)
+        : (counts[new]@ 0 ≠) ? (0 → continue)
+        : (
+            [new - 1 + 6 % 6] → new
+            [offset - 1] → offset
+        )
+    )
+
+    ⊦ i 💬 " -> " 💬 new 🗣️
+
+    [offset = 0] ? (
+        len counts(i)@ [- 1] [* 6] + → len
+        6 → i
+    ) : (
+        len
+        counts(i)@ [- 1] [* 6] +
+        offset + → len
+        counts(i) [§ 0]
+        new → i
+    )
+)
+
+len 🗣️
