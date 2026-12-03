@@ -1,0 +1,33 @@
+#include common.aoc
+
+λ decode: [= "#"]
+
+👀 "\n"🔪 `(!🔪)| `(`decode|)| → data
+
+[£ data] → height
+0 → count
+
+height ι `(
+    → y
+    height ι `(
+        → x
+        [height - x - 1] [height - y - 1] min → lim
+        [data @ x @ y] ? (
+            lim ι `(
+                [+ 1]
+                [~ + x] → xx
+                [~ + y] → yy
+
+                ⊦ x 💬 ", " 💬 y 💬 " + " 💬 💬 " => " 💬 [data @ x @ yy] 💬 [data @ xx @ y] 💬 [data @ xx @ yy] 🗣️
+
+                [data @ x @ yy] ? (
+                [data @ xx @ y] ? (
+                [data @ xx @ yy] ? (
+                    [count + 1] → count
+                )))
+            )/
+        )
+    )/
+)/
+
+count 🗣️

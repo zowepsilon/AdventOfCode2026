@@ -12,7 +12,7 @@ pub enum Instruction {
     Quote(Rc<[Instruction]>),
     ConstEmptyList, GetStdin, Input, Print, Add,
     Sub, Mul, Div, Pow, Mod, Equal, Split,
-    Le, Lt, Ge, Gt,
+    Le, Lt, Ge, Gt, ConstEmptyDict,
     Index, IndexSet, Push, Pop, Map, Fold, Iota, Drop,
     Dup, Swap, RunQuote, ToString, ToInt, Debug,
     If(Rc<[Instruction]>, Option<Rc<[Instruction]>>),
@@ -54,6 +54,7 @@ fn identifier(id: String) -> Instruction {
         "🗒️" => I::ToString,
         "📊" => I::ToInt,
         "🤓" => I::Debug,
+        "🗂️" => I::ConstEmptyDict,
         _ => I::Get(id.into())
     }
 }

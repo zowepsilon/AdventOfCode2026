@@ -1,4 +1,4 @@
-use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, fmt::Display, io::{self, Read}, rc::Rc};
+use std::{cell::RefCell, collections::{HashMap, hash_map::Entry}, fmt::Display, io::{self, Read}, ops::Deref, rc::Rc};
 
 use crate::compile::Instruction;
 
@@ -7,8 +7,29 @@ pub enum Value {
     Null,
     Int(i64),
     Array(Rc<RefCell<Vec<Value>>>),
+    Dict(Rc<RefCell<HashMap<Value, Value>>>),
     Str(smol_str::SmolStr),
     Quote(Rc<[Instruction]>),
+}
+
+impl Eq for Value {}
+
+impl std::hash::Hash for Value {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(self).hash(state);
+
+        match self {
+            Value::Null => (),
+            Value::Int(i) => i.hash(state),
+            Value::Array(arr) => arr.borrow().iter().for_each(|x| x.hash(state)),
+            Value::Dict(dict) => dict.borrow().iter().for_each(|(k,v)| {
+                k.hash(state);
+                v.hash(state);
+            }),
+            Value::Str(str) => str.hash(state),
+            Value::Quote(instructions) => (instructions.deref() as *const _ as *const () as usize).hash(state),
+        }
+    }
 }
 
 impl PartialEq for Value {
@@ -41,6 +62,7 @@ impl Value {
     extract_typed!(null -> (), "null", Null => ());
     extract_typed!(int -> i64, "an int", Int(i) => i);
     extract_typed!(array -> Rc<RefCell<Vec<Value>>>, "an array", Array(a) => a);
+    extract_typed!(dict -> Rc<RefCell<HashMap<Value, Value>>>, "a dict", Dict(a) => a);
     extract_typed!(str -> smol_str::SmolStr, "a string", Str(s) => s);
     extract_typed!(quote -> Rc<[Instruction]>, "a quote", Quote(q) => q);
 
@@ -53,6 +75,7 @@ impl Value {
             Value::Null => false,
             Value::Int(i) => *i != 0,
             Value::Array(values) => !values.borrow().is_empty(),
+            Value::Dict(values) => !values.borrow().is_empty(),
             Value::Str(str) => !str.is_empty(),
             Value::Quote(instructions) => true,
         }
@@ -65,11 +88,18 @@ impl Display for Value {
             Value::Null => write!(f, "!"),
             Value::Int(i) => write!(f, "{i}"),
             Value::Array(arr) =>
-                if arr.borrow().len() >= 10 {
-                    write!(f, "{{{}, ...}}", arr.borrow().iter().take(6).map(ToString::to_string).collect::<Vec<_>>().join(" "))
+                if arr.borrow().len() >= 1000 {
+                    write!(f, "{{{}, ...}}", arr.borrow().iter().take(1000).map(ToString::to_string).collect::<Vec<_>>().join(", "))
                 } else {
-                    write!(f, "{{{}}}", arr.borrow().iter().map(ToString::to_string).collect::<Vec<_>>().join(" "))
+                    write!(f, "{{{}}}", arr.borrow().iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))
                 },
+            Value::Dict(dict) =>
+                if dict.borrow().len() >= 1000 {
+                    write!(f, "{{{}, ...}}", dict.borrow().iter().take(1000).map(|(k, v)| format!("{k} => {v}")).collect::<Vec<_>>().join(", "))
+                } else {
+                    write!(f, "{{{}}}", dict.borrow().iter().map(|(k, v)| format!("{k} => {v}")).collect::<Vec<_>>().join(", "))
+                },
+            
             Value::Str(contents) => write!(f, "{}", contents),
             Value::Quote(_) => write!(f, "'(...)"),
         }
@@ -134,6 +164,7 @@ impl Interpreter {
             I::ConstStr(str) => self.push(Value::Str(str.clone())),
             I::Quote(instructions) => self.push(Value::Quote(instructions.clone())),
             I::ConstEmptyList => self.push(Value::Array(Rc::new(RefCell::new(vec![])))),
+            I::ConstEmptyDict => self.push(Value::Dict(Rc::new(RefCell::new(HashMap::new())))),
             I::Drop => {self.pop();},
             I::Dup => {
                 let val = self.pop();
@@ -195,20 +226,38 @@ impl Interpreter {
                 self.push(Value::new_array(split))
             },
             I::Index => {
-                let index = self.pop().int();
-                let arr = self.pop().array();
-                let val = arr.borrow()[index as usize].clone();
+                let index = self.pop();
+                let val = match self.pop() {
+                    v @ Value::Array(_) => {
+                        let arr = v.array();
+                        arr.borrow()[index.int() as usize].clone()
+                    },
+                    v @ Value::Dict(_) => {
+                        let dict = v.dict();
+                        
+                        (*dict.borrow()).get(&index).cloned().unwrap_or(Value::Null)
+                    },
+                    _ => panic!("expected array or dict for indexing")
+                };
+                
                 self.push(val);
             },
             I::IndexSet => {
                 let val = self.pop();
-                let index = self.pop().int();
-                let arr = self.pop().array();
-
-                let mut arr_handle = arr.borrow_mut();
-                let Some(place) = arr_handle.get_mut(index as usize)
-                    else { panic!("invalid index {index} for {}", Value::Array(arr.clone())) };
-                *place = val;
+                let index = self.pop();
+                match self.pop() {
+                    Value::Array(arr) => {
+                        let mut arr_handle = arr.borrow_mut();
+                        let index = index.int();
+                        let Some(place) = arr_handle.get_mut(index as usize)
+                            else { panic!("invalid index {index} for {}", Value::Array(arr.clone())) };
+                        *place = val;
+                    },
+                    Value::Dict(dict) => {
+                        dict.borrow_mut().insert(index, val);
+                    },
+                    _ => panic!("expected array or dict for mut indexing"),
+                }                
             },
             I::Push => {
                 let elmt = self.pop();

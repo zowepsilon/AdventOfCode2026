@@ -1,0 +1,71 @@
+#include common.aoc
+
+λ decode: [= "#"]
+
+👀 "\n"🔪 `(!🔪)| `(`decode|)| → data
+
+[£ data] → height
+0 → count
+
+height ι `(
+    → y
+    height ι `(
+        → x
+        x 
+        [data @ x @ y] ? (
+            [x∙y] 🗣️
+            [height - x] ι `(
+                → offset_x
+                [height - y] ι `(
+                    → offset_y
+                    ([offset_x = 0] [offset_y = 0] * ¬
+                    [offset_x ≠ 0] *
+                    ) ? (
+                    x → x1
+                    y → y1
+
+                    [x + offset_x] → x2
+                    [y + offset_y] → y2
+
+                    [x - offset_y] → x3
+                    [y + offset_x] → y3
+
+                    [x + offset_x - offset_y] → x4
+                    [y + offset_y + offset_x] → y4
+
+                    ⊦ [x1∙y1] 💬 " + " 💬
+                    ⊦ [offset_x∙offset_y] 💬 " => " 💬
+                    ⊦ [x2∙y2] 💬 "; " 💬
+                    ⊦ [x3∙y3] 💬 "; " 💬
+                    ⊦ [x4∙y4] 💬 "; " 🗣️
+
+                    [
+                        [0 ≤ x2] * [x2 < height] *
+                        [0 ≤ y2] * [y2 < height] *
+                        [0 ≤ x3] * [x3 < height] *
+                        [0 ≤ y3] * [y3 < height] *
+                        [0 ≤ x4] * [x4 < height] *
+                        [0 ≤ y4] * [y4 < height]
+                    ] ?
+                    (
+                    
+                    ⊦ "  " 💬
+                    ⊦ [data @ x2 @ y2] 💬
+                    ⊦ [data @ x3 @ y3] 💬
+                    ⊦ [data @ x4 @ y4] 🗣️
+                    
+                    [data @ x1 @ y1] ? (
+                    [data @ x2 @ y2] ? (
+                    [data @ x3 @ y3] ? (
+                    [data @ x4 @ y4] ? (
+                        [count + 1] → count
+                    ))))))
+                    
+                )/
+                
+            )/
+        )
+    )/
+)/
+
+count 🗣️
